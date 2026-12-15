@@ -2,6 +2,7 @@
 import base64
 import html
 import inspect
+import json
 import io
 import math
 import os
@@ -192,6 +193,20 @@ CLASS_CONFIG = {
         ],
         "track": "Clinical Psychology, Organizational Behavior & Counseling",
     },
+    "B.Sc Computer Science": {
+        "table": "bsc_computer_science",
+        "prefix": "MO25BSCR",
+        "year": "2nd Year",
+        "subjects": [
+            ("dmp_bsc", "Major I — Digital & Microprocessor", 50),
+            ("cpp_bsc", "Major II — C++ Programming", 70),
+            ("math_bsc", "Minor I — Mathematics", 70),
+            ("stat_bsc", "Minor II — Statistics", 70),
+            ("mdc_bsc", "MDC — English", 50),
+            ("vac_bsc", "VAC — R Programming", 50),
+        ],
+        "track": "Data Science, Software Development & Engineering",
+    },
 }
 
 SEM1_2_PAPERS = [
@@ -207,6 +222,18 @@ SEM_DATES = {
     5: "Upcoming / Custom Period (3rd Year)",
     6: "Upcoming / Custom Period (3rd Year)",
 }
+
+INITIAL_BSC_RAW = [
+    ("MO25BSCR001", "Ananya V", "BSC", "2nd Year", "ananyav01@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
+    ("MO25BSCR002", "Anugraha", "BSC", "2nd Year", "anugraha02@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
+    ("MO25BSCR003", "Devadrika", "BSC", "2nd Year", "devadrika03@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
+    ("MO25BSCR004", "Sreya", "BSC", "2nd Year", "sreya04@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
+    ("MO25BSCR005", "Aromal", "BSC", "2nd Year", "aromal05@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
+    ("MO25BSCR006", "Fizan", "BSC", "2nd Year", "fizan06@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
+    ("MO25BSCR007", "Noushin", "BSC", "2nd Year", "noushin07@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
+    ("MO25BSCR008", "Rizal", "BSC", "2nd Year", "rizal08@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
+    ("MO25BSCR009", "Safwan", "BSC", "2nd Year", "safwan09@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
+]
 
 INITIAL_BCA_RAW = [
     ("MO25BCAR001", "Aishani Aneesh", "BCA", "2nd Year", "aishani01@gmail.com", 42, 38, 55, 48, 45, 40, "16/06/2007"),
@@ -558,6 +585,11 @@ def init_db() -> None:
         create_table_for_class(conn, "B.Com Computer Application", generate_named_students("B.Com Computer Application", BCOM_CA_NAMES, 30, 5118))
         create_table_for_class(conn, "BBA", generate_named_students("BBA", BBA_NAMES, 40, 5141))
         create_table_for_class(conn, "B.Sc Psychology", generate_named_students("B.Sc Psychology", BSC_PSYCH_NAMES, 60, 5230))
+        bsc_rows = [
+            (5300 + idx, r[0], r[1], r[11], r[2], r[3], r[4], *r[5:11])
+            for idx, r in enumerate(INITIAL_BSC_RAW, start=1)
+        ]
+        create_table_for_class(conn, "B.Sc Computer Science", bsc_rows)
         # Additional campus-management modules (kept in the same SQLite database).
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS attendance_records (
@@ -589,8 +621,54 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT, full_name TEXT NOT NULL, register_no TEXT,
                 graduation_year INTEGER, course TEXT, email TEXT, current_role TEXT, organization TEXT
             );
+            CREATE TABLE IF NOT EXISTS custom_classes (
+                class_name TEXT PRIMARY KEY, config_json TEXT NOT NULL
+            );
         """)
         conn.commit()
+
+
+def load_custom_classes() -> None:
+    """Load administrator-created class definitions from SQLite."""
+    with get_connection() as conn:
+        rows = conn.execute("SELECT class_name, config_json FROM custom_classes").fetchall()
+    for class_name, config_json in rows:
+        try:
+            cfg = json.loads(config_json)
+            CLASS_CONFIG[class_name] = cfg
+            create_table_for_class_from_config(class_name)
+        except (ValueError, TypeError, sqlite3.Error):
+            continue
+
+
+def create_table_for_class_from_config(class_name: str) -> None:
+    cfg = CLASS_CONFIG[class_name]
+    with get_connection() as conn:
+        subj_defs = ", ".join(f"{col} INTEGER NOT NULL DEFAULT 0" for col, _, _ in cfg["subjects"])
+        conn.execute(f"""
+            CREATE TABLE IF NOT EXISTS {cfg['table']} (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                admission_no INTEGER UNIQUE NOT NULL,
+                register_no TEXT UNIQUE NOT NULL,
+                student_name TEXT NOT NULL,
+                dob TEXT NOT NULL,
+                course TEXT NOT NULL,
+                year TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                {subj_defs},
+                payment_status TEXT NOT NULL DEFAULT 'Unpaid'
+            )
+        """)
+
+
+def save_custom_class(class_name: str, cfg: dict) -> None:
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT INTO custom_classes (class_name, config_json) VALUES (?, ?)",
+            (class_name, json.dumps(cfg)),
+        )
+    CLASS_CONFIG[class_name] = cfg
+    create_table_for_class_from_config(class_name)
 
 
 def reset_all_databases() -> None:
@@ -600,6 +678,7 @@ def reset_all_databases() -> None:
         conn.execute("DROP TABLE IF EXISTS semester_results")
         conn.commit()
     init_db()
+    load_custom_classes()
 
 
 def get_next_admission_no() -> int:
@@ -860,6 +939,7 @@ def render_themed_dataframe(df_in: pd.DataFrame, rename_map: dict[str, str] | No
 # Initialize DB & Session State
 # ---------------------------------------------------------
 init_db()
+load_custom_classes()
 for k, v in [("page", "Home"), ("theme_mode", "light"), ("student_reg_no", ""), ("student_dob", ""), ("stu_reg_input", ""), ("stu_dob_input", ""), ("admin_authenticated", False)]:
     if k not in st.session_state:
         st.session_state[k] = v
@@ -977,6 +1057,15 @@ def inject_theme_css(active_page: str, mode: str) -> None:
             .block-container {{ padding-left: 1rem !important; padding-right: 1rem !important; }}
             .stems-footer-wrap {{ padding: 18px !important; }}
             .footer-grid {{ grid-template-columns: 1fr !important; }}
+            .st-key-header_row {{ margin-bottom: .65rem !important; }}
+            .st-key-top_navbar {{ max-width: 100% !important; padding: 4px 6px !important; }}
+            .st-key-top_navbar [data-testid="stHorizontalBlock"] {{ gap: 4px !important; }}
+            .st-key-nav_home button, .st-key-nav_student button, .st-key-nav_manage button {{
+                font-size: .76rem !important; padding: 7px 10px !important; min-height: 38px !important;
+            }}
+            .st-key-nav_cta button {{ font-size: .74rem !important; padding: 7px 10px !important; min-height: 38px !important; }}
+            .st-key-nav_logo button {{ width: 38px !important; min-width: 38px !important; height: 38px !important; min-height: 38px !important; }}
+            .st-key-theme_btn button {{ width: 42px !important; min-width: 42px !important; height: 38px !important; min-height: 38px !important; padding: 0 6px !important; }}
         }}
         iframe[height="0"] {{ display: block !important; height: 0 !important; margin: 0 !important; padding: 0 !important; border: none !important; }}
 
@@ -1703,11 +1792,10 @@ elif st.session_state.page == "Student Login":
         )
 
         with st.form("student_login_form"):
-            reg_input = st.text_input("Register No", placeholder="e.g., MO25BCAR014", key="stu_reg_input")
-            dob_input = st.text_input("Date of Birth (DD/MM/YYYY)", placeholder="e.g., 17/03/2008", key="stu_dob_input")
+            reg_input = st.text_input("Register No", placeholder="MO25BCAR000", key="stu_reg_input")
+            dob_input = st.text_input("Date of Birth (DD/MM/YYYY)", placeholder="01/01/2000", key="stu_dob_input")
             submit_reg = st.form_submit_button("Submit", type="primary", **stretch_kw(st.form_submit_button))
 
-        st.caption("Sample Login — `MO25BCAR014` & `17/03/2008` (Karthik K) | `MO25BCAR025` & `02/10/2007` (Diya Remeshan)")
 
         login_err_now = ""
         if submit_reg:
@@ -2031,7 +2119,7 @@ elif st.session_state.page == "Manage":
             cfg = CLASS_CONFIG[selected_class]
             class_df = fetch_class_df(selected_class)
 
-            tab_roster, tab_sem, tab_add, tab_reset = st.tabs(["📋 Roster & Quick Edit", "📚 Semesters 1–6 & Payment", "➕ Add Student", "⚙️ System"])
+            tab_roster, tab_sem, tab_add, tab_add_class, tab_reset = st.tabs(["📋 Roster & Quick Edit", "📚 Semesters 1–6 & Payment", "➕ Add Student", "🏫 Add Class", "⚙️ System"])
 
             with tab_roster:
                 if not class_df.empty:
@@ -2217,6 +2305,50 @@ elif st.session_state.page == "Manage":
                                 notify(msg, icon="✅")
                             else:
                                 st.error(msg)
+
+            with tab_add_class:
+                st.markdown("### Create a new class / department")
+                st.caption("Add departments such as B.Tech, B.Arch, or other courses. Each class receives its own database table.")
+                with st.form("create_class_form"):
+                    class_name_new = st.text_input("Class name *", placeholder="e.g. B.Tech")
+                    prefix_new = st.text_input("Register number prefix *", placeholder="e.g. MO26BTCR")
+                    year_new = st.selectbox("Default year", ["1st Year", "2nd Year", "3rd Year", "4th Year"])
+                    track_new = st.text_input("Department / career track", placeholder="e.g. Engineering and Technology")
+                    st.markdown("#### Six subjects")
+                    subject_defs_new = []
+                    subject_cols_new = safe_columns(2)
+                    for idx in range(6):
+                        with subject_cols_new[idx % 2]:
+                            subject_label = st.text_input(f"Subject {idx + 1} name *", value=f"Subject {idx + 1}", key=f"new_cls_sub_{idx}")
+                            subject_max = st.number_input(f"Subject {idx + 1} maximum marks", min_value=1, max_value=200, value=100, key=f"new_cls_max_{idx}")
+                        subject_key = re.sub(r"[^a-z0-9]+", "_", subject_label.lower()).strip("_")
+                        subject_defs_new.append((subject_key or f"subject_{idx+1}", subject_label.strip(), int(subject_max)))
+                    if st.form_submit_button("Create Class Table", type="primary"):
+                        clean_name = class_name_new.strip()
+                        table_name = re.sub(r"[^a-z0-9]+", "_", clean_name.lower()).strip("_")
+                        clean_prefix = re.sub(r"[^A-Za-z0-9]", "", prefix_new).upper()
+                        if not clean_name or not clean_prefix or not all(x[1] for x in subject_defs_new):
+                            st.error("Enter a class name, register prefix, and all six subject names.")
+                        elif clean_name in CLASS_CONFIG:
+                            st.error("This class already exists.")
+                        elif not table_name or table_name in {v["table"] for v in CLASS_CONFIG.values()}:
+                            st.error("This class would create a duplicate or invalid table name.")
+                        elif len({x[0] for x in subject_defs_new}) != 6:
+                            st.error("Subject names must be unique so each database column has a different name.")
+                        else:
+                            new_cfg = {
+                                "table": table_name,
+                                "prefix": clean_prefix,
+                                "year": year_new,
+                                "subjects": subject_defs_new,
+                                "track": track_new.strip() or clean_name,
+                            }
+                            try:
+                                save_custom_class(clean_name, new_cfg)
+                                notify(f"{clean_name} class table created successfully.", icon="🏫")
+                                st.rerun()
+                            except sqlite3.IntegrityError:
+                                st.error("A class with this name already exists in the saved class list.")
 
             with tab_reset:
                 st.caption(f"Reset restores all {len(CLASS_CONFIG)} class tables (Admission Nos starting at 5000 and BCA/Kerala DOBs) plus Semesters 1–3 records.")
