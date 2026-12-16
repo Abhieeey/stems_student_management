@@ -1978,7 +1978,7 @@ elif st.session_state.page == "Student Login":
                         st.altair_chart(bar_chart, **stretch_kw(st.altair_chart))
 
                         # Pie Chart (Fixed: uses pie_stroke instead of undefined app_bg)
-                        st.markdown("##### 🥧 Efficiency & Subject Share")
+                        st.markdown("##### 💿 Efficiency & Subject Share")
                         pie_df = perf_df.copy()
                         tot_sum = pie_df["Marks"].sum()
                         pie_df["Share %"] = ((pie_df["Marks"] / tot_sum) * 100).round(1) if tot_sum > 0 else 0.0
