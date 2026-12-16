@@ -1208,6 +1208,50 @@ def inject_theme_css(active_page: str, mode: str) -> None:
         .pin-meta {{ font-size: 0.76rem; color: {text_muted}; margin-bottom: 8px; }}
         .pin-score-pill {{ display: inline-block; background: {cta_bg}; color: {cta_fg}; border-radius: 999px; padding: 4px 12px; font-size: 0.78rem; font-weight: 700; }}
 
+        /* Responsive zig-zag College & Department Topper cards.
+           Keep the pinned-card design on phones while preventing horizontal clipping. */
+        @media (max-width: 800px) {{
+            .topper-flight-stage {{
+                width: 100%; max-width: 100%; padding: 22px 0 14px; margin: 0 auto;
+                overflow: visible; box-sizing: border-box;
+            }}
+            .flight-path-svg {{
+                display: block !important; width: 96%; height: calc(100% - 70px);
+                top: 54px; opacity: .32;
+            }}
+            #stems-paper-plane {{
+                display: block !important; width: 42px; height: 42px;
+                margin-left: -21px; top: 0; opacity: .9;
+            }}
+            .pin-card-wrap {{
+                width: 78% !important; max-width: 78% !important;
+                margin-bottom: 28px !important; box-sizing: border-box;
+            }}
+            .pin-card-wrap.pin-hero {{
+                width: 88% !important; max-width: 88% !important;
+                margin: 0 auto 34px auto !important; transform: rotate(-1deg) !important;
+            }}
+            .pin-card-wrap.pin-right {{
+                margin-left: 18% !important; transform: rotate(1.8deg) !important;
+            }}
+            .pin-card-wrap.pin-left {{
+                margin-left: 2% !important; transform: rotate(-1.8deg) !important;
+            }}
+            .pin-card-outer {{ width: 100%; box-sizing: border-box; padding: 8px; border-radius: 18px; }}
+            .pin-card-inner {{ padding: 15px 14px; border-radius: 13px; }}
+            .pin-num {{ font-size: .75rem; line-height: 1.4; }}
+            .pin-dept {{ font-size: .98rem; overflow-wrap: anywhere; }}
+            .pin-stu {{ font-size: .94rem; overflow-wrap: anywhere; }}
+            .pin-meta {{ font-size: .72rem; line-height: 1.5; overflow-wrap: anywhere; }}
+            .pin-score-pill {{ font-size: .75rem; white-space: normal; }}
+        }}
+        @media (max-width: 380px) {{
+            .pin-card-wrap {{ width: 84% !important; max-width: 84% !important; }}
+            .pin-card-wrap.pin-right {{ margin-left: 14% !important; }}
+            .pin-card-inner {{ padding: 13px 11px; }}
+            .pin-meta {{ font-size: .68rem; }}
+        }}
+
         /* Home Footer (Above College Outline) */
         .stems-footer-wrap {{
             margin-top: 2.4rem;
@@ -1345,6 +1389,26 @@ def inject_theme_css(active_page: str, mode: str) -> None:
         [data-testid="stFormSubmitButton"] button, [data-testid="stFormSubmitButton"] button *,
         button[kind="primary"], button[kind="primary"] *,
         [data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] * {{ color: {cta_fg} !important; }}
+        /* Student Login submit button: keep contrast correct in both themes */
+        .st-key-student_bento_panel [data-testid="stFormSubmitButton"] button,
+        .st-key-student_bento_panel [data-testid="stFormSubmitButton"] button:hover,
+        .st-key-student_bento_panel [data-testid="stFormSubmitButton"] button:focus,
+        .st-key-student_bento_panel [data-testid="stFormSubmitButton"] button:active {{
+            background: {cta_bg} !important;
+            background-color: {cta_bg} !important;
+            border: 1px solid {cta_bg} !important;
+            color: {cta_fg} !important;
+            -webkit-text-fill-color: {cta_fg} !important;
+            opacity: 1 !important;
+            box-shadow: none !important;
+        }}
+        .st-key-student_bento_panel [data-testid="stFormSubmitButton"] button p,
+        .st-key-student_bento_panel [data-testid="stFormSubmitButton"] button span,
+        .st-key-student_bento_panel [data-testid="stFormSubmitButton"] button div {{
+            color: {cta_fg} !important;
+            -webkit-text-fill-color: {cta_fg} !important;
+            opacity: 1 !important;
+        }}
         [data-testid="stDownloadButton"] button, button[kind="secondary"], [data-testid="stBaseButton-secondary"] {{
             background: {sec_btn_bg} !important; border: 1px solid {sec_btn_border} !important; border-radius: 999px !important; font-weight: 600 !important;
         }}
@@ -1569,6 +1633,15 @@ if st.session_state.page == "Home":
             f'<div class="pin-meta">Register No: {html.escape(overall_topper["register_no"])} &bull; Adm #{overall_topper["admission_no"]}</div>'
             f'<span class="pin-score-pill">{overall_topper["total"]} / {overall_topper["max_total"]} &bull; {overall_topper["percentage"]:.2f}%</span>'
             f'</div></div></div></div>'
+        )
+
+    if not overall_topper and not class_toppers:
+        pin_cards_html.append(
+            '<div class="pin-card-wrap pin-hero"><div class="pin-card-outer">'
+            '<div class="pin-card-inner"><div class="pin-content">'
+            '<div class="pin-dept">🏆 Topper information will appear here</div>'
+            '<div class="pin-meta">No published student results are available yet.</div>'
+            '</div></div></div></div>'
         )
 
     total_cls_top = len(class_toppers)
@@ -1978,7 +2051,7 @@ elif st.session_state.page == "Student Login":
                         st.altair_chart(bar_chart, **stretch_kw(st.altair_chart))
 
                         # Pie Chart (Fixed: uses pie_stroke instead of undefined app_bg)
-                        st.markdown("##### 💿 Efficiency & Subject Share")
+                        st.markdown("##### 🥧 Efficiency & Subject Share")
                         pie_df = perf_df.copy()
                         tot_sum = pie_df["Marks"].sum()
                         pie_df["Share %"] = ((pie_df["Marks"] / tot_sum) * 100).round(1) if tot_sum > 0 else 0.0
